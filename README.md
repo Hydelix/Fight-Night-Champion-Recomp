@@ -2,7 +2,7 @@
 
 An experimental, unofficial port using [Xbox360XEXRecomp](https://github.com/TGP482/Xbox360XEXRecomp). The game is recompiled locally. **Bring your own complete Xbox 360 dump.** No game assets, disc image, compiled game, or generated game code are included.
 
-Offline **Fight Now** was tested with Tyson vs. Ali at Boardwalk Hall. Read [known issues](KNOWN_ISSUES.md) before starting a career. Saving is unverified.
+Offline **Fight Now** was tested. Read [known issues](KNOWN_ISSUES.md) before starting a career. Saving is unverified.
 
 ## 1. Prepare Windows
 
