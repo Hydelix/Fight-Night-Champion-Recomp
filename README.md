@@ -1,6 +1,6 @@
-# Fight Night Champion for Windows x64
+# Fight Night Champion for PC
 
-An experimental, unofficial port using [Xbox360XEXRecomp](https://github.com/TGP482/Xbox360XEXRecomp). The game is recompiled locally. **Bring your own complete Xbox 360 dump.** No game assets, disc image, compiled game, or generated game code are included.
+An experimental, unofficial port using [Xbox360XEXRecomp](https://github.com/TGP482/Xbox360XEXRecomp). The game is recompiled locally. **Bring your own complete Xbox 360 dump.** No game assets, disc image, compiled game, or generated game code are included. Currently only supports Windows 11. You can fork the project and take it from here.
 
 Offline **Fight Now** was tested. Read [known issues](KNOWN_ISSUES.md) before starting a career. Saving is unverified.
 
