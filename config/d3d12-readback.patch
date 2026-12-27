@@ -1,0 +1,43 @@
+diff --git a/runtime/gpu/d3d12.cpp b/runtime/gpu/d3d12.cpp
+index ced188e..2829e4e 100644
+--- a/runtime/gpu/d3d12.cpp
++++ b/runtime/gpu/d3d12.cpp
+@@ -419,6 +419,7 @@ constexpr uint32_t kReadSlots = 4;  // copies of one texture on their way back:
+ // it, as the console's resolve lands in RAM
+ struct CpuRead {
+     uint32_t fetch[6] = {};  // from its lock, host order
++    uint32_t queued_fetch[kReadSlots][6] = {};
+     ComPtr<ID3D12Resource> buffer[kReadSlots];
+     uint64_t fence[kReadSlots] = {};  // the submission each copy lands in, 0 once written
+     uint32_t row_pitch[kReadSlots] = {};
+@@ -4413,13 +4414,21 @@ void D3D12Backend::ReadBackResolve(CpuRead& read, Resolved& resolve) {
+     uint32_t slot = read.next;
+     xenos::TextureFetch t = xenos::DecodeTextureFetch(read.fetch);
+     // another texture took the address
+-    if (read.fence[slot] || !resolve.res || xenos::Info(t.format).host != resolve.format) return;
++    if (read.fence[slot] || !resolve.res || xenos::Info(t.format).host != resolve.format ||
++        t.width != resolve.width || t.height != resolve.height) return;
+     Resolved* shrunk = resolve.scale != 1 && resolve.faces == 1 ? ShrinkForRead(read, resolve) : nullptr;
+     Resolved& from = shrunk ? *shrunk : resolve;
+     D3D12_RESOURCE_DESC rd = from.res->GetDesc();
+     D3D12_PLACED_SUBRESOURCE_FOOTPRINT fp;
+     UINT64 bytes = 0;
+     dev_->GetCopyableFootprints(&rd, 0, 1, 0, &fp, nullptr, nullptr, &bytes);
++    // Reused title addresses can describe a different texture by the time
++    // the GPU responds. Only enqueue copies which cover the requested texels.
++    if (!t.width || !t.height || !(from.scale > 0)) return;
++    const float shift = TitleTexelShift(from.scale);
++    if ((t.width - 0.5f) * from.scale - shift >= fp.Footprint.Width ||
++        (t.height - 0.5f) * from.scale - shift >= fp.Footprint.Height) return;
++    std::memcpy(read.queued_fetch[slot], read.fetch, sizeof(read.fetch));
+     ComPtr<ID3D12Resource>& buffer = read.buffer[slot];
+     if (buffer && buffer->GetDesc().Width < bytes) Release(std::move(buffer));
+     if (!buffer) {
+@@ -4478,6 +4487,7 @@ void D3D12Backend::LandCpuReads() {
+             uint32_t slot = (read.next + i) % kReadSlots;
+             if (!read.fence[slot] || read.fence[slot] > done) continue;
+             read.fence[slot] = 0;
++            if (std::memcmp(read.queued_fetch[slot], read.fetch, sizeof(read.fetch))) continue;
+             uint8_t* p = nullptr;
+             if (FAILED(read.buffer[slot]->Map(0, nullptr, reinterpret_cast<void**>(&p)))) continue;
+             WriteTexels(p, read.row_pitch[slot], read.scale[slot], t);

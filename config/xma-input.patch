@@ -1,0 +1,25 @@
+diff --git a/runtime/audio/xma.cpp b/runtime/audio/xma.cpp
+index 6e11d87..0c0e730 100644
+--- a/runtime/audio/xma.cpp
++++ b/runtime/audio/xma.cpp
+@@ -343,6 +343,20 @@ KERNEL_EXPORT(0x231, XMAIsInputBuffer1Valid) {
+     return WithContext(a[0], 0, [](Context& c) { return uint32_t(c.input_valid[1]); });
+ }
+ 
++// FNC supplies new packet buffers after initialization. Its separate
++// SetInputBufferNValid call hands ownership to the decoder.
++static uint32_t BindInput(const Args& a, uint32_t slot) {
++    return WithContext(a[0], kFail, [&](Context& c) {
++        if (a[2] && !a[1]) return kFail;
++        c.input[slot] = Virtual(a[1]);
++        c.packets[slot] = a[2];
++        return kOk;
++    });
++}
++
++KERNEL_EXPORT(0x232, XMASetInputBuffer0) { return BindInput(a, 0); }
++KERNEL_EXPORT(0x233, XMASetInputBuffer1) { return BindInput(a, 1); }
++
+ // (context, bits into the input buffer)
+ KERNEL_EXPORT(0x237, XMASetInputBufferReadOffset) {
+     uint32_t bits = a[1];

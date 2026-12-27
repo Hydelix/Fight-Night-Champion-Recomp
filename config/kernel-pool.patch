@@ -1,0 +1,193 @@
+diff --git a/runtime/kernel/kernel.h b/runtime/kernel/kernel.h
+index 9a94bb4..9553877 100644
+--- a/runtime/kernel/kernel.h
++++ b/runtime/kernel/kernel.h
+@@ -157,7 +157,9 @@ ObjectRef FromHandle(uint32_t handle);
+ bool CloseHandle(uint32_t handle);
+ uint32_t DuplicateHandle(uint32_t handle);
+ ObjectRef FromPointer(uint32_t guest);  // dispatcher object in guest memory, created on first use
+-void Bind(ObjectRef obj, uint32_t guest);
++void Bind(ObjectRef obj, uint32_t guest, bool pooled = false);
++void PinObject(uint32_t guest);
++void UnpinObject(uint32_t guest);
+ ObjectRef FindNamed(const std::string& name);
+ void AddNamed(const std::string& name, ObjectRef obj);
+ 
+diff --git a/runtime/kernel/objects.cpp b/runtime/kernel/objects.cpp
+index e72bcf6..0d802bf 100644
+--- a/runtime/kernel/objects.cpp
++++ b/runtime/kernel/objects.cpp
+@@ -28,8 +28,12 @@ uint32_t g_next_handle = 0x1000;
+ 
+ std::mutex g_ptr_lock;
+ struct PtrEntry {
+-    ObjectRef obj;
++    // A pointer lookup must not keep an NtCreate* allocation alive forever.
++    std::weak_ptr<Object> obj;
+     uint32_t serial;
++    ObjectRef retained;
++    bool pooled;
++    uint32_t pins = 0;
+ };
+ std::unordered_map<uint32_t, PtrEntry> g_by_ptr;
+ uint32_t g_serial = 1;
+@@ -118,20 +122,38 @@ static void Stamp(uint32_t guest, uint32_t serial) {
+     W32(guest + kHeaderWaitBlink, kStamp);
+ }
+ 
+-void Bind(ObjectRef obj, uint32_t guest) {
++void Bind(ObjectRef obj, uint32_t guest, bool pooled) {
+     obj->guest = guest;
+     std::lock_guard<std::mutex> lock(g_ptr_lock);
+     uint32_t serial = g_serial++;
+-    g_by_ptr[guest] = {obj, serial};
++    g_by_ptr[guest] = {obj, serial, pooled ? nullptr : obj, pooled};
+     Stamp(guest, serial);
+ }
+ 
++void PinObject(uint32_t guest) {
++    std::lock_guard lock(g_ptr_lock);
++    auto it = g_by_ptr.find(guest);
++    if (it == g_by_ptr.end() || !it->second.pooled) return;
++    if (ObjectRef obj = it->second.obj.lock()) {
++        it->second.retained = std::move(obj);
++        ++it->second.pins;
++    }
++}
++
++void UnpinObject(uint32_t guest) {
++    ObjectRef drop;
++    std::lock_guard lock(g_ptr_lock);
++    auto it = g_by_ptr.find(guest);
++    if (it != g_by_ptr.end() && it->second.pins && !--it->second.pins)
++        drop = std::move(it->second.retained);
++}
++
+ ObjectRef FromPointer(uint32_t guest) {
+     if (!guest) return nullptr;
+     std::lock_guard<std::mutex> lock(g_ptr_lock);
+     auto it = g_by_ptr.find(guest);
+     bool stamped = R32(guest + kHeaderWaitBlink) == kStamp;
+-    if (it != g_by_ptr.end() && stamped && R32(guest + kHeaderWaitFlink) == it->second.serial) return it->second.obj;
++    if (it != g_by_ptr.end() && stamped && R32(guest + kHeaderWaitFlink) == it->second.serial) return it->second.obj.lock();
+     // first sight, or the guest reinitialised the structure: build from the header
+     uint8_t type = R8(guest);
+     int32_t state = int32_t(R32(guest + kHeaderSignal));
+@@ -159,7 +181,7 @@ ObjectRef FromPointer(uint32_t guest) {
+             o->signal = state;
+             break;
+         case kThreadObject:
+-            if (it != g_by_ptr.end()) return it->second.obj;  // threads keep their object
++            if (it != g_by_ptr.end()) return it->second.obj.lock();  // threads keep their object
+             o = std::make_shared<Object>(ObjType::Other);
+             break;
+         default:
+@@ -172,7 +194,7 @@ ObjectRef FromPointer(uint32_t guest) {
+     }
+     o->guest = guest;
+     uint32_t serial = g_serial++;
+-    g_by_ptr[guest] = {o, serial};
++    g_by_ptr[guest] = {o, serial, o, false};
+     Stamp(guest, serial);
+     return o;
+ }
+diff --git a/runtime/kernel/xboxkrnl.cpp b/runtime/kernel/xboxkrnl.cpp
+index 333010f..8259842 100644
+--- a/runtime/kernel/xboxkrnl.cpp
++++ b/runtime/kernel/xboxkrnl.cpp
+@@ -439,9 +439,16 @@ ObjectRef Named(uint32_t attrs, std::string& name) {
+     return name.empty() ? nullptr : FindNamed(name);
+ }
+ 
++struct PoolObject final : Object {
++    using Object::Object;
++    ~PoolObject() override {
++        if (guest) mem::FreeSystem(guest);
++    }
++};
++
+ // a new named or unnamed object with its guest body, or the existing one of that name
+ uint32_t Publish(ObjectRef o, uint32_t body, const std::string& name, uint32_t handle_out) {
+-    Bind(o, body);
++    Bind(o, body, true);
+     if (!name.empty()) AddNamed(name, o);
+     W32(handle_out, NewHandle(o));
+     return kSuccess;
+@@ -458,10 +465,11 @@ uint32_t OpenExisting(ObjectRef existing, uint32_t handle_out) {
+ KERNEL_EXPORT(0xD1, NtCreateEvent) {
+     std::string name;
+     if (ObjectRef existing = Named(a[1], name)) return OpenExisting(existing, a[0]);
+-    auto o = std::make_shared<Object>(ObjType::Event);
++    auto o = std::make_shared<PoolObject>(ObjType::Event);
+     o->notification = a[2] == kNotificationEvent;
+     o->signal = (a[3] & 0xFF) ? 1 : 0;
+     uint32_t body = mem::AllocSystem(16);
++    if (!body) return kNoMemory;
+     InitHeader(body, uint8_t(a[2]), 4, o->signal);
+     return Publish(o, body, name, a[0]);
+ }
+@@ -494,7 +502,7 @@ KERNEL_EXPORT(0xCE, NtClearEvent) {
+ KERNEL_EXPORT(0xD4, NtCreateMutant) {
+     std::string name;
+     if (ObjectRef existing = Named(a[1], name)) return OpenExisting(existing, a[0]);
+-    auto o = std::make_shared<Object>(ObjType::Mutant);
++    auto o = std::make_shared<PoolObject>(ObjType::Mutant);
+     o->signal = 1;
+     if (a[2] & 0xFF) {
+         o->owner = Me();
+@@ -502,6 +510,7 @@ KERNEL_EXPORT(0xD4, NtCreateMutant) {
+         o->signal = 0;
+     }
+     uint32_t body = mem::AllocSystem(32);
++    if (!body) return kNoMemory;
+     InitHeader(body, kMutantObject, 8, o->signal);
+     return Publish(o, body, name, a[0]);
+ }
+@@ -522,10 +531,11 @@ KERNEL_EXPORT(0xD5, NtCreateSemaphore) {
+     if (limit <= 0 || count < 0 || count > limit) return kInvalidParameter;
+     std::string name;
+     if (ObjectRef existing = Named(a[1], name)) return OpenExisting(existing, a[0]);
+-    auto o = std::make_shared<Object>(ObjType::Semaphore);
++    auto o = std::make_shared<PoolObject>(ObjType::Semaphore);
+     o->signal = count;
+     o->limit = limit;
+     uint32_t body = mem::AllocSystem(20);
++    if (!body) return kNoMemory;
+     InitHeader(body, kSemaphoreObject, 5, count);
+     W32(body + kSemaphoreLimit, uint32_t(limit));
+     return Publish(o, body, name, a[0]);
+@@ -547,9 +557,10 @@ KERNEL_EXPORT(0xD7, NtCreateTimer) {
+     constexpr uint32_t kTimerBytes = 0x28;
+     std::string name;
+     if (ObjectRef existing = Named(a[1], name)) return OpenExisting(existing, a[0]);
+-    auto o = std::make_shared<Object>(ObjType::Timer);
++    auto o = std::make_shared<PoolObject>(ObjType::Timer);
+     o->notification = a[2] == 0;
+     uint32_t body = mem::AllocSystem(kTimerBytes);
++    if (!body) return kNoMemory;
+     InitHeader(body, uint8_t(kNotificationTimer + (a[2] ? 1 : 0)), kTimerBytes / 4, 0);
+     return Publish(o, body, name, a[0]);
+ }
+@@ -634,14 +645,18 @@ KERNEL_EXPORT(0xAF, KeWaitForMultipleObjects) {
+ KERNEL_EXPORT(0x110, ObReferenceObjectByHandle) {
+     ObjectRef o = FromHandle(a[0]);
+     if (!o) return kInvalidHandle;
+-    if (!o->guest) Bind(o, mem::AllocSystem(32));
++    if (!o->guest) {
++        uint32_t body = mem::AllocSystem(32);
++        if (!body) return kNoMemory;
++        Bind(o, body);
++    }
++    PinObject(o->guest);
+     W32(a[2], o->guest);
+     return kSuccess;
+ }
+ 
+-// the host counts its objects itself
+-KERNEL_EXPORT(0x10F, ObReferenceObject) { return 0; }
+-KERNEL_EXPORT(0x105, ObDereferenceObject) { return 0; }
++KERNEL_EXPORT(0x10F, ObReferenceObject) { PinObject(a[0]); return 0; }
++KERNEL_EXPORT(0x105, ObDereferenceObject) { UnpinObject(a[0]); return 0; }
+ 
+ // (object, handle out)
+ KERNEL_EXPORT(0x10E, ObOpenObjectByPointer) {

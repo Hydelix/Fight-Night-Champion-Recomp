@@ -1,0 +1,14 @@
+# First-run profile for the RX 580 2048SP. 1 respects the title's frame timing.
+display_mode = "windowed"
+width = 1280
+height = 720
+render_percent = 100
+fps_cap = 1
+fps_counter = true
+vsync = true
+renderer = "d3d12"
+msaa = 0
+anisotropic_filtering = 0
+async_shaders = true
+pause_on_focus_loss = true
+gamertag = "Player"

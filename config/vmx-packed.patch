@@ -1,0 +1,17 @@
+diff --git a/runtime/cpu/ppc_vmx.h b/runtime/cpu/ppc_vmx.h
+index 43ba394..42e95d2 100644
+--- a/runtime/cpu/ppc_vmx.h
++++ b/runtime/cpu/ppc_vmx.h
+@@ -536,6 +536,12 @@ inline PPCVec ppc_vpkd3d(PPCVec vd, PPCVec vb, uint32_t type, uint32_t words, ui
+             PPC_NOTE_ONCE("vpkd3d128 NORMSHORT2");
+             packed[3] = uint32_t(ppc_unbias(s[3], -32767, 32767)) << 16 | (ppc_unbias(s[2], -32767, 32767) & 0xFFFF);
+             break;
++        case 2:  // NORMPACKED32: signed XYZ, unsigned W, biased around 3.0
++            packed[3] = (uint32_t(ppc_unbias(s[3], -511, 511)) & 0x3FFu) |
++                        ((uint32_t(ppc_unbias(s[2], -511, 511)) & 0x3FFu) << 10) |
++                        ((uint32_t(ppc_unbias(s[1], -511, 511)) & 0x3FFu) << 20) |
++                        (uint32_t(ppc_unbias(s[0], 0, 3)) << 30);
++            break;
+         case 3:  // FLOAT16_2
+             packed[3] = ppc_float_to_half(f[3]) << 16 | ppc_float_to_half(f[2]);
+             break;
