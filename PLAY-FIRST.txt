@@ -1,0 +1,45 @@
+FIGHT NIGHT CHAMPION  /  Windows x64  /  Experimental v0.1.0
+
+1. Extract the whole ZIP to a writable folder such as C:\Games\FNC-Recomp.
+   Keep the files and compiler folder together. Do not run inside the ZIP.
+
+2. Drop ONE complete Xbox 360 .zar file into assets. Any filename ending
+   in .zar works. Use ZArchive v1 with default.xex at the archive root.
+   Leave at least 8 GB free after copying the archive. Example layout
+
+   FNC-Recomp\FIGHTNIGHTCHAMPION.exe
+   FNC-Recomp\compiler\
+   FNC-Recomp\assets\Fight Night Champion.zar
+
+   Already extracted? Copy the complete game contents into assets instead.
+   Keep assets\default.xex beside data, databigs, options.viv and all
+   other game files. This layout takes priority over the archive.
+
+3. Double-click FIGHTNIGHTCHAMPION.exe. It verifies and unpacks your .zar
+   into assets\extracted, then builds the game DLL on your PC. The first
+   build can take 10 minutes or more. Click Start or press Enter when ready.
+   Keep the compiler folder. Launch the same EXE next time. No tools needed.
+   The original archive stays intact. You can move it to backup storage
+   after a successful launch. Keep assets\extracted for subsequent launches.
+   To switch archives, close the game and move the old extracted folder
+   and archive elsewhere first. If interrupted, relaunch to retry.
+
+4. Press Enter at the title. K confirms. At the profile-name overlay
+   press Esc, then K to dismiss the online notice. Select Fight Now.
+   Press K to choose sides, fighters, arena and skip introductions.
+
+   WASD moves. J, I, K, L punch. Space blocks. Enter pauses.
+   Arrow keys navigate. K selects. L goes back. F10 opens PC settings.
+   An Xbox controller is recommended. Default display is 720p DirectX 12.
+
+Offline test build. Online services unavailable. Saving requires a lead
+profile and remains unverified. Career, long sessions and audio need more
+testing. Kit colors may be wrong. Keep your original dump and back up hdd
+and settings.toml before replacing the build. For preparation errors see
+logs\compile.log. The latest session log is logs\FIGHTNIGHTCHAMPION.log.
+
+Supported Xbox 360 title 45410915. Tested default.xex SHA-256
+90a698c71aa714e383ce092750ce767e07145f1ca38d8a9c9b3bd8005ea29ff6
+
+Use your own game. Keep assets, generated DLLs, saves and dumps private.
+Unofficial project using TGP482/Xbox360XEXRecomp. See licenses folder.

@@ -9,6 +9,8 @@
 !/prepare.cjs
 !/build.cmd
 !/play.cmd
+!/package.ps1
+!/PLAY-FIRST.txt
 !/sdk-setup.cmd
 !/config/
 /config/*
@@ -21,6 +23,7 @@
 !/src/game/
 /src/*/*
 !/src/common/game_info.cpp
+!/src/common/zar.cpp
 !/src/game/hooks.cpp
 !/tests/
 /tests/*

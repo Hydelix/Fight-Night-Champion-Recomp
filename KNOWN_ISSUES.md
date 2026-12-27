@@ -36,4 +36,6 @@ Only one default.xex hash is supported. The SDK scanner used an inferred layout 
 
 ## Regression checks
 
+Test the portable ZIP separately from the source checkout. Put a single ZArchive v1 dump in assets, confirm that extraction finishes in assets/extracted, and relaunch without the archive. Check that a direct assets/default.xex takes priority. Malformed archives, multiple archives and incomplete extracted folders should give actionable errors without replacing files. The first launch requires room for both the original archive and the extracted game.
+
 The current fixes cover shader uploads and device calls, the startup worker, optional camera handling, network events, XMA buffers, D3D12 readback, kernel object lifetime and packed normals. Run tests\run.cmd and repeat Tyson vs. Ali at Boardwalk Hall after runtime changes. Check that the ring and fighters appear, the camera moves, punches respond and the match continues past the first 30 seconds.

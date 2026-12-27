@@ -1,0 +1,10 @@
+diff --git a/runtime/app/game_files.cpp b/runtime/app/game_files.cpp
+index 695bd2d..ccd6061 100644
+--- a/runtime/app/game_files.cpp
++++ b/runtime/app/game_files.cpp
+@@ -96,3 +96,5 @@ std::string Sha1(const std::vector<uint8_t>& data) {
++bool PrepareZArchive(std::filesystem::path& assets);
+ bool FindGame(GameFiles& game) {
+     fs::path assets = FindFolder(IMAGE_ASSETS);
++    if (!assets.empty() && !PrepareZArchive(assets)) return false;
+     std::vector<fs::path> images;
